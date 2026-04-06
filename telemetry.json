@@ -1,0 +1,70 @@
+{
+  "meters": [
+    {
+      "name": "app-metrics",
+      "version": "1.0.0",
+      "schema_url": "",
+      "instruments": [
+        {
+          "name": "requests_total",
+          "description": "Total requests processed",
+          "type": "uint64_counter",
+          "unit": "requests"
+        },
+        {
+          "name": "active_sessions",
+          "description": "Current number of active sessions",
+          "type": "int64_updowncounter",
+          "unit": "sessions"
+        },
+        {
+          "name": "request_latency_ms",
+          "description": "Observed request latency",
+          "type": "double_histogram",
+          "unit": "ms"
+        },
+        {
+          "name": "cpu_usage",
+          "description": "Current CPU usage",
+          "type": "observable_gauge",
+          "unit": "percent",
+          "callback": "cpu_callback"
+        },
+        {
+          "name": "queue_depth",
+          "description": "Current queue depth",
+          "type": "observable_updowncounter",
+          "unit": "items",
+          "callback": "queue_callback"
+        }
+      ]
+    },
+    {
+      "name": "db-metrics",
+      "version": "1.0.0",
+      "schema_url": "",
+      "instruments": [
+        {
+          "name": "db_requests_total",
+          "description": "Total database requests",
+          "type": "uint64_counter",
+          "unit": "requests"
+        },
+        {
+          "name": "db_query_latency_ms",
+          "description": "Database query latency",
+          "type": "double_histogram",
+          "unit": "ms"
+        },
+        {
+          "name": "db_queue_depth",
+          "description": "Current database queue depth",
+          "type": "observable_updowncounter",
+          "unit": "items",
+          "callback": "db_queue_callback"
+        }
+      ]
+    }
+  ]
+}
+
