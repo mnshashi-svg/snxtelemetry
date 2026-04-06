@@ -1,0 +1,141 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:5317
+      http:
+        endpoint: 0.0.0.0:5318
+
+processors:
+  transform/path:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - set(resource.attributes["fileexporter.path_segment"], resource.attributes["tenant_id"]) where resource.attributes["tenant_id"] != nil
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(resource.attributes["fileexporter.path_segment"], resource.attributes["tenant_id"]) where resource.attributes["tenant_id"] != nil
+
+  transform/set_tenant_hour_prefix:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - set(resource.attributes["s3_prefix"], resource.attributes["tenant_pkey"]) where resource.attributes["tenant_pkey"] != nil
+    metric_statements:
+      - context: datapoint
+        statements:
+          - set(resource.attributes["s3_prefix"], resource.attributes["tenant_pkey"]) where resource.attributes["tenant_pkey"] != nil
+
+  filter/http:
+    error_mode: ignore
+    logs:
+      log_record:
+        - attributes["log_type"] != "http"
+
+  filter/debug:
+    error_mode: ignore
+    logs:
+      log_record:
+        - attributes["log_type"] != "debug"
+
+  filter/audit:
+    error_mode: ignore
+    logs:
+      log_record:
+        - attributes["log_type"] != "audit"
+
+
+exporters:
+  file/http:
+    path: ./export-logs/*/http/http.json
+    create_directory: true
+    group_by:
+      enabled: true
+      resource_attribute: fileexporter.path_segment
+
+  file/debug:
+    path: ./export-logs/*/debug/debug.json
+    create_directory: true
+    group_by:
+      enabled: true
+      resource_attribute: fileexporter.path_segment
+
+  file/audit:
+    path: ./export-logs/*/audit/audit.json
+    create_directory: true
+    group_by:
+      enabled: true
+      resource_attribute: fileexporter.path_segment
+
+  file/metrics:
+    path: ./export-logs/*/metrics/metrics.json
+    create_directory: true
+    group_by:
+      enabled: true
+      resource_attribute: fileexporter.path_segment
+
+  awss3/metrics:
+    s3uploader:
+      region: ap-south-1
+      s3_bucket: sentrivertesmet
+      s3_partition_format: "year=%Y/month=%m/day=%d/hour=%H"
+      compression: gzip
+    resource_attrs_to_s3:
+      s3_prefix: s3_prefix
+
+  awss3/audit:
+    s3uploader:
+      region: ap-south-1
+      s3_bucket: sentrivertesaudit
+      s3_partition_format: "year=%Y/month=%m/day=%d/hour=%H"
+      compression: gzip
+    resource_attrs_to_s3:
+      s3_prefix: s3_prefix
+
+  awss3/debug:
+    s3uploader:
+      region: ap-south-1
+      s3_bucket: sentrivertesdebug
+      s3_partition_format: "year=%Y/month=%m/day=%d/hour=%H"
+      compression: gzip
+    resource_attrs_to_s3:
+      s3_prefix: s3_prefix
+
+  awss3/http:
+    s3uploader:
+      region: ap-south-1
+      s3_bucket: sentriverteshttp
+      s3_partition_format: "year=%Y/month=%m/day=%d/hour=%H"
+      compression: gzip
+    resource_attrs_to_s3:
+      s3_prefix: s3_prefix
+
+service:
+  telemetry:
+    metrics:
+      level: none
+
+  pipelines:
+    logs/http:
+      receivers: [otlp]
+      processors: [transform/path, filter/http, transform/set_tenant_hour_prefix]
+      exporters: [file/http, awss3/http]
+
+    logs/debug:
+      receivers: [otlp]
+      processors: [transform/path, filter/debug, transform/set_tenant_hour_prefix]
+      exporters: [file/debug, awss3/debug]
+
+    logs/audit:
+      receivers: [otlp]
+      processors: [transform/path, filter/audit, transform/set_tenant_hour_prefix]
+      exporters: [file/audit, awss3/audit]
+
+    metrics:
+      receivers: [otlp]
+      processors: [transform/path, transform/set_tenant_hour_prefix]
+      exporters: [file/metrics, awss3/metrics]
+
