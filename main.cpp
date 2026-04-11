@@ -192,6 +192,7 @@ std::shared_ptr<SentriMetricProvider> InitMetrics() {
     std::cerr << "Error: " << ex.what() << std::endl;
     return NULL;
   }
+	mp->setMeterGroup(mg);
 	return mp;
 	
 }
@@ -614,7 +615,7 @@ int main(int argc, char *argv[])
 	auto mp = InitMetrics();
 	int  max_threads = 16;
 	int cur_threads = 16;
-	TelemetryAggregator tagg(cur_threads);
+	TelemetryAggregator tagg(cur_threads, mp);
 	std::vector<std::thread> mt_threads;
 
 	for (auto i = 0; i < cur_threads; i++) {

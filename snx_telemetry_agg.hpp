@@ -9,9 +9,10 @@
 class TelemetryAggregator
 {
 public:
-  TelemetryAggregator(int thread_count)
+  TelemetryAggregator(int thread_count, std::shared_ptr<SentriMetricProvider> mp)
   {
 		EnsurePrevSnapshots(thread_count);
+		mp_ = mp;
   }
 
   void AggregateAndExport()
@@ -54,6 +55,15 @@ private:
             reinterpret_cast<char *>(base) + offset);
     p->store(value, std::memory_order_relaxed);
   }
+  static void StoreI64AtOffset(TelemetryCounters *base,
+                               std::size_t offset,
+                               std::int64_t value)
+  {
+    std::atomic<std::int64_t> *p =
+        reinterpret_cast<std::atomic<std::int64_t> *>(
+            reinterpret_cast<char *>(base) + offset);
+    p->store(value, std::memory_order_relaxed);
+  }
 
   static std::int64_t LoadI64AtOffset(const TelemetryCounters *base, std::size_t offset)
   {
@@ -67,10 +77,20 @@ private:
   {
     const TelemetryCounterDesc *desc = telemetry_get_u64_counter_desc();
     const std::size_t desc_count = telemetry_get_u64_counter_desc_count();
+		int meter_index = -1;
+		int instrument_index = 0;
 
+		/* for every counter */
     for (std::size_t d = 0; d < desc_count; ++d)
     {
+			instrument_index = desc[d].index;
+			
+			if (instrument_index == 0) {
+				meter_index++;
+			}
       std::uint64_t total_delta = 0;
+
+			/* for every thread */
 
       for (std::size_t t = 0; t < thread_count; ++t)
       {
@@ -88,7 +108,7 @@ private:
 
       if (total_delta > 0)
       {
-        ExportU64CounterDelta(desc[d].meter_name, desc[d].counter_name, total_delta);
+        ExportU64CounterDelta(meter_index, instrument_index, total_delta);
       }
     }
   }
@@ -97,41 +117,57 @@ private:
   {
     const TelemetryCounterDesc *desc = telemetry_get_i64_updown_desc();
     const std::size_t desc_count = telemetry_get_i64_updown_desc_count();
+		int meter_index = -1;
+		int instrument_index = 0;
 
     for (std::size_t d = 0; d < desc_count; ++d)
     {
       std::int64_t total_current = 0;
-
+			instrument_index = desc[d].index;
+			if (instrument_index == 0) {
+				meter_index++;
+			}
+      std::int64_t cur_delta = 0;
       for (std::size_t t = 0; t < thread_count; ++t)
       {
-        total_current += LoadI64AtOffset(registered[t], desc[d].offset);
+        const std::int64_t current_value =
+            LoadI64AtOffset(registered[t], desc[d].offset);
+        const std::int64_t previous_value =
+            LoadI64AtOffset(&prev_snapshots_[t], desc[d].offset);
+        if (current_value != previous_value) {
+          cur_delta +=  (current_value - previous_value);
+          StoreI64AtOffset(&prev_snapshots_[t], desc[d].offset, current_value);
+				}
+				
       }
-
-      ExportI64UpDownCurrent(desc[d].meter_name, desc[d].counter_name, total_current);
+			if (cur_delta != 0)  {
+      	ExportI64UpDownCurrent(meter_index, instrument_index, cur_delta);
+			}
     }
   }
 
-  static void ExportU64CounterDelta(const char *meter_name,
-                                    const char *counter_name,
-                                    std::uint64_t delta)
+  void ExportU64CounterDelta(int Mid, int Iid, std::uint64_t delta)
   {
-    (void)meter_name;
-    (void)counter_name;
-    (void)delta;
-    /* Hook your OpenTelemetry Counter->Add(delta) here */
+		auto mg = mp_->getMeterGroup();
+		auto meter = mg->getMeter(Mid);
+		auto instrument = meter->getCounter(Iid);
+		instrument->Add(delta);
+		
   }
 
-  static void ExportI64UpDownCurrent(const char *meter_name,
-                                     const char *counter_name,
-                                     std::int64_t value)
+  void ExportI64UpDownCurrent(int Mid, int Iid, std::int64_t delta)
   {
-    (void)meter_name;
-    (void)counter_name;
-    (void)value;
-    /* Hook your OpenTelemetry export/current-state logic here */
+
+		
+		auto mg = mp_->getMeterGroup();
+		auto meter = mg->getMeter(Mid);
+		auto instrument = meter->getCounter(Iid);
+		instrument->Add(delta);
   }
 
 private:
   std::vector<TelemetryCounters> prev_snapshots_;
+	std::shared_ptr<SentriMetricProvider>  mp_;
+		
 };
 
