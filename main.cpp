@@ -21,6 +21,8 @@
 
 #include "snx_telemetry_internal.h"
 #include "snx_telemetry.h"
+#include "telemetry_counters.h"
+#include "snx_telemetry_agg.hpp"
 #include "main.h"
 
 
@@ -175,11 +177,12 @@ void LogTask() {
 		std::this_thread::sleep_for(std::chrono::seconds(4));
 	}
 }
-void MetricTask() {
-	SentriMetricProvider mp(gbl_tid, gbl_pkey, gbl_endpoint,9000);	
-	auto provider = mp.getProvider();
+std::shared_ptr<SentriMetricProvider> InitMetrics() {
 	std::shared_ptr<SnxMeterGroup> mg;
 
+	
+	auto mp = std::make_shared<SentriMetricProvider>(gbl_tid, gbl_pkey, gbl_endpoint, 9000);
+	auto provider = mp->getProvider();
   try
   {
     mg = ReadMeterGroupConfig("telemetry.json", provider);
@@ -187,8 +190,15 @@ void MetricTask() {
   catch (const std::exception &ex)
   {
     std::cerr << "Error: " << ex.what() << std::endl;
-    return ;
+    return NULL;
   }
+	return mp;
+	
+}
+void MetricTask(std::shared_ptr<SnxMeterGroup> mg, int id) {
+	auto provider = mg->getProvider();
+
+	telemetry_register_thread();		
 	auto meter    = provider->GetMeter("abi1-metrics-demo", "1.0.0");
 	auto queue_depth_gauge = meter->CreateInt64ObservableGauge(
 									"queue.depth",
@@ -278,7 +288,7 @@ InstrumentKind ParseInstrumentKind(const std::string &type)
 }
 
 
-std::shared_ptr<InstrumentConfig> ReadInstrumentConfig(const nlohmann::json &item,
+std::shared_ptr<InstrumentConfig> ReadInstrumentConfig(const nlohmann::json &item, const std::string type,
                                       const std::string &meter_name)
 {
 
@@ -287,15 +297,8 @@ std::shared_ptr<InstrumentConfig> ReadInstrumentConfig(const nlohmann::json &ite
     throw std::runtime_error("Instrument entry in meter '" + meter_name + "' is not an object");
   }
 
-/*
-  config.name = item.at("name").get<std::string>();
-  config.description = item.value("description", "");
-  config.type = item.at("type").get<std::string>();
-  config.unit = item.value("unit", "");
-  config.callback = item.value("callback", "");
-*/
 	auto config = std::make_shared<InstrumentConfig>(item.at("name").get<std::string>(), 
-						item.value("description", ""), item.at("type").get<std::string>(),
+						item.value("description", ""), type,
 						item.value("unit", ""),item.value("callback", ""));
 	config->setKind(ParseInstrumentKind(config->getType()));
 
@@ -318,6 +321,31 @@ std::shared_ptr<InstrumentConfig> ReadInstrumentConfig(const nlohmann::json &ite
 
   return config;
 }
+void ReadInstrumentArray(const nlohmann::json &instruments_json,
+                         const char *group_name,
+                         std::string type,
+                         std::shared_ptr<SnxMeter> meter)
+{
+  if (!instruments_json.contains(group_name))
+  {
+    return;
+  }
+
+  const nlohmann::json &group = instruments_json.at(group_name);
+  if (!group.is_array())
+  {
+    throw std::runtime_error(std::string("Instrument group '") + group_name + "' must be an array");
+  }
+
+  std::size_t i;
+  for (i = 0; i < group.size(); ++i)
+  {
+    auto instrument =
+        ReadInstrumentConfig(group[i], type, meter->GetName());
+    meter->AddInstrument(instrument);
+  }
+}
+
 
 std::shared_ptr<SnxMeter> ReadMeterConfig(const nlohmann::json &meter_json, std::shared_ptr<metrics_sdk::MeterProvider> provider)
 {
@@ -337,6 +365,7 @@ std::shared_ptr<SnxMeter> ReadMeterConfig(const nlohmann::json &meter_json, std:
     throw std::runtime_error("Meter '" + meter_name + "' must contain an 'instruments' array");
   }
 
+/*
   const nlohmann::json &instruments_json = meter_json.at("instruments");
   std::size_t i;
 
@@ -345,6 +374,26 @@ std::shared_ptr<SnxMeter> ReadMeterConfig(const nlohmann::json &meter_json, std:
     auto instrument = ReadInstrumentConfig(instruments_json[i], meter_name);
     meter->AddInstrument(instrument);
   }
+*/
+	const nlohmann::json &instruments_json = meter_json.at("instruments");
+
+  ReadInstrumentArray(instruments_json, "u64_counters",
+                      "uint64_counter", meter);
+
+  ReadInstrumentArray(instruments_json, "updown_counters",
+                      "int64_updowncounter", meter);
+
+  ReadInstrumentArray(instruments_json, "double_histograms",
+                      "double_histogram", meter);
+
+  ReadInstrumentArray(instruments_json, "observable_gauges",
+                      "observable_gauge", meter);
+
+  ReadInstrumentArray(instruments_json, "observable_updown_counters",
+                      "observable_updowncounter", meter);
+
+  ReadInstrumentArray(instruments_json, "observable_counters",
+                      "observable_counter", meter);
 
   return meter;
 }
@@ -562,7 +611,16 @@ int main(int argc, char *argv[])
 	  printf ("s3 pfx [%s]  for S3 upload test\n", gbl_pkey);
 		
   }
-	std::thread t1(MetricTask);
+	auto mp = InitMetrics();
+	int  max_threads = 16;
+	int cur_threads = 16;
+	TelemetryAggregator tagg(cur_threads);
+	std::vector<std::thread> mt_threads;
+
+	for (auto i = 0; i < cur_threads; i++) {
+		//std::thread t1(MetricTask, mp->getMeterGroup(), i);
+		mt_threads.emplace_back(MetricTask, mp->getMeterGroup(), i);
+	}
   std::thread t2(LogTask);
 
   while (true) {
@@ -570,7 +628,11 @@ int main(int argc, char *argv[])
      std::this_thread::sleep_for(std::chrono::seconds(100));
   }
 
-  t1.join();
+	for (auto& t : mt_threads) {
+		if (t.joinable()) {
+      t.join();
+    }
+  }
   t2.join();
   return 0;
 }

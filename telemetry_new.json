@@ -1,0 +1,139 @@
+{
+  "meters": [
+    {
+      "name": "app_metrics",
+      "version": "1.0.0",
+      "schema_url": "",
+      "instruments": {
+        "u64_counters": [
+          {
+            "name": "requests_total",
+            "description": "Total requests",
+            "index": 0,
+            "unit": "requests"
+          },
+          {
+            "name": "error_total",
+            "description": "Total errors",
+            "index": 1,
+            "unit": "errors"
+          },
+          {
+            "name": "login_total",
+            "description": "Total login requests",
+            "index": 2,
+            "unit": "requests"
+          }
+        ],
+        "updown_counters": [
+          {
+            "name": "active_sessions",
+            "description": "Current active sessions",
+            "index": 0,
+            "unit": "sessions"
+          },
+          {
+            "name": "inflight_requests",
+            "description": "Current inflight requests",
+            "index": 1,
+            "unit": "requests"
+          }
+        ],
+        "double_histograms": [
+          {
+            "name": "request_latency_ms",
+            "description": "Observed request latency",
+            "index": 0,
+            "unit": "ms"
+          }
+        ],
+        "observable_gauges": [
+          {
+            "name": "cpu_usage",
+            "description": "Current CPU usage",
+            "index": 0,
+            "unit": "percent",
+            "callback": "cpu_callback"
+          }
+        ],
+        "observable_updown_counters": [
+          {
+            "name": "queue_depth",
+            "description": "Current queue depth",
+            "index": 0,
+            "unit": "items",
+            "callback": "queue_callback"
+          }
+        ]
+      }
+    },
+    {
+      "name": "db_metrics",
+      "version": "1.0.0",
+      "schema_url": "",
+      "instruments": {
+        "u64_counters": [
+          {
+            "name": "db_requests_total",
+            "description": "Total DB requests",
+            "index": 0,
+            "unit": "requests"
+          },
+          {
+            "name": "db_errors_total",
+            "description": "Total DB errors",
+            "index": 1,
+            "unit": "errors"
+          },
+          {
+            "name": "db_commits_total",
+            "description": "Total DB commits",
+            "index": 2,
+            "unit": "commits"
+          }
+        ],
+        "updown_counters": [
+          {
+            "name": "db_active_connections",
+            "description": "Current DB active connections",
+            "index": 0,
+            "unit": "connections"
+          },
+          {
+            "name": "db_inflight_queries",
+            "description": "Current inflight DB queries",
+            "index": 1,
+            "unit": "queries"
+          }
+        ],
+        "double_histograms": [
+          {
+            "name": "db_query_latency_ms",
+            "description": "Observed DB query latency",
+            "index": 0,
+            "unit": "ms"
+          }
+        ],
+        "observable_gauges": [
+          {
+            "name": "db_cache_usage",
+            "description": "Current DB cache usage",
+            "index": 0,
+            "unit": "percent",
+            "callback": "db_cache_callback"
+          }
+        ],
+        "observable_updown_counters": [
+          {
+            "name": "db_queue_depth",
+            "description": "Current DB queue depth",
+            "index": 0,
+            "unit": "items",
+            "callback": "db_queue_callback"
+          }
+        ]
+      }
+    }
+  ]
+}
+
